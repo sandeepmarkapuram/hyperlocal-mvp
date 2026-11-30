@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 
 interface OrderContextValue {
   orders: Order[]
-  placeOrder: (input: Omit<Order, 'id' | 'status' | 'createdAt'>) => void
+  placeOrder: (input: Omit<Order, 'id' | 'status' | 'createdAt'>) => Promise<void>
   updateOrderStatus: (id: string, status: OrderStatus) => void
 }
 
@@ -128,19 +128,13 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const placeOrder = useCallback(
-    (input: Omit<Order, 'id' | 'status' | 'createdAt'>) => {
+    async (input: Omit<Order, 'id' | 'status' | 'createdAt'>) => {
       const id = 'ORD-' + Date.now()
       const createdAt = new Date().toISOString()
       const order: Order = { ...input, id, status: 'received', createdAt }
-      setOrders((prev) => [order, ...prev])
-      supabase
-        .from('orders')
-        .insert(toOrderRow(order))
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to place order', error)
-          }
-        })
+      const { error } = await supabase.from('orders').insert(toOrderRow(order))
+      if (error) throw new Error(error.message)
+      setOrders(prev => prev.some(o => o.id === id) ? prev : [order, ...prev])
     },
     []
   )

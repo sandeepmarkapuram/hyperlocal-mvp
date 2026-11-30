@@ -6,8 +6,10 @@ import { useSearchParams } from "next/navigation"
 import { STORES, CATEGORIES } from "@/data/mockData"
 import { NavBar } from "@/components/nav-bar"
 import { StoreCard } from "@/components/store-card"
+import { useStoreStatus } from "@/context/store-status-context"
 
 function StorefrontContent() {
+  const { isStoreActive } = useStoreStatus()
   const searchParams = useSearchParams()
   const selectedCategory = searchParams.get("category") || "all"
   const [searchQuery, setSearchQuery] = useState("")
@@ -79,7 +81,7 @@ function StorefrontContent() {
           </div>
         ) : (
           searchedStores.map((store) => (
-            <StoreCard key={store.id} store={store} />
+            <StoreCard key={store.id} store={store} active={isStoreActive(store.id)} />
           ))
         )}
       </div>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useState, useEffect } from "react"
 import { useCart } from "@/context/cart-context"
 import { useOrders } from "@/context/order-context"
+import { BUSY_MESSAGE, useStoreStatus } from "@/context/store-status-context"
 import { useAuth } from "@/context/auth-context"
 import { supabase } from "@/lib/supabase"
 import { findStore } from "@/data/mockData"
@@ -21,6 +22,9 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
   const router = useRouter()
   const { clear, items, count, total, activeStoreId } = useCart()
   const { placeOrder } = useOrders()
+  const { ready, isStoreActive } = useStoreStatus()
+  const canSubmit = !!activeStoreId && ready && isStoreActive(activeStoreId) && count > 0
+  const [orderError, setOrderError] = useState('')
   const { user, profile, refreshProfile } = useAuth()
   const [name, setName] = useState(profile?.full_name ?? "")
   const [phone, setPhone] = useState(profile?.phone ?? "")
@@ -34,7 +38,8 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
   const codLabelClassName = "flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 bg-white cursor-pointer "
 
   const handlePlaceOrder = async () => {
-    if (!name.trim() || !formattedPhone.trim()) return
+    if (!canSubmit || submitting || !name.trim() || !formattedPhone.trim()) return
+    setOrderError('')
     setSubmitting(true)
     const store = activeStoreId ? findStore(activeStoreId) : null
     const order = {
@@ -50,6 +55,13 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
       status: "received",
       createdAt: new Date().toISOString(),
       userId: user?.id ?? undefined,
+    }
+    try {
+      await placeOrder(order)
+    } catch (error) {
+      setOrderError(error instanceof Error && error.message === BUSY_MESSAGE ? BUSY_MESSAGE : 'Could not place your order. Your cart has been kept. Please try again.')
+      setSubmitting(false)
+      return
     }
     clear()
     router.push("/")
@@ -71,7 +83,6 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
       }
     }
 
-    placeOrder(order)
     setSubmitting(false)
   }
 
@@ -139,9 +150,10 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
               </label>
             </div>
           </div>
+          {orderError && <p role="alert" className="text-sm text-red-700">{orderError}</p>}
           <div className="flex gap-3 pt-4">
             <button onClick={onClose} className="flex-1 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-medium hover:border-slate-400 transition">Cancel</button>
-            <button onClick={handlePlaceOrder} disabled={submitting} className={["flex-1 py-2 rounded-xl w-full box-border ", submitting ? "opacity-50 cursor-not-allowed" : "bg-indigo-600 text-white font-medium hover:bg-indigo-700 transition ", count === 0 ? "disabled opacity-50" : ""].filter(Boolean).join(" ")}>
+            <button onClick={handlePlaceOrder} disabled={!canSubmit || submitting} className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed">
               {submitting ? "Placing order..." : "Place Order"}
             </button>
           </div>

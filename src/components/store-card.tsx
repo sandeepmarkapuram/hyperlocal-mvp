@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { Store } from '@/data/mockData'
+import { BUSY_MESSAGE } from '@/context/store-status-context'
 
-export function StoreCard({ store }: { store: Store }) {
+export function StoreCard({ store, active }: { store: Store; active: boolean }) {
   return (
     <Link href={`/store/${store.id}`} className="block">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-all duration-200 active:scale-[0.98]">
+      <div className={`rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition-all duration-200 active:scale-[0.98] ${active ? 'bg-white' : 'opacity-60 grayscale bg-slate-100'}`}>
         <div className="flex items-center gap-3">
           <div className="text-3xl shrink-0">{store.image}</div>
           <div className="flex-1 min-w-0">
@@ -28,6 +29,7 @@ export function StoreCard({ store }: { store: Store }) {
           <span>⏱ {store.deliveryTime}</span>
         </div>
       </div>
+      {!active && <p className="rounded-lg bg-amber-100 p-2 text-sm font-semibold text-amber-900">{BUSY_MESSAGE}</p>}
     </Link>
   )
 }

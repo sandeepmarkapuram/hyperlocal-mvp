@@ -2,8 +2,9 @@
 
 import { useParams } from "next/navigation"
 import { useState, Suspense, useEffect } from "react"
-import { useCart, useSetActiveStore } from "@/context/cart-context"
-import { ITEMS, Item, findStore, CATEGORIES } from "@/data/mockData"
+import { useSetActiveStore } from "@/context/cart-context"
+import { BUSY_MESSAGE, useStoreStatus } from "@/context/store-status-context"
+import { ITEMS, findStore, CATEGORIES } from "@/data/mockData"
 import { NavBar } from "@/components/nav-bar"
 import { ProductCard } from "@/components/product-card"
 import { StickyCart } from "@/components/sticky-cart"
@@ -16,13 +17,12 @@ function StoreContent() {
     if (routeId) setStore(routeId)
   }, [routeId, setStore])
   const store = findStore(routeId)
-  if (!store) {
-    return <div className="p-8">Store not found</div>
-  }
-
-  const { items: cartItems, count, total, add, increment, decrement, remove, clear } = useCart()
   const [category, setCategory] = useState("all")
   const [showCheckout, setShowCheckout] = useState(false)
+  const { ready, isStoreActive } = useStoreStatus()
+  if (!store) return <div className="p-8">Store not found</div>
+  const active = isStoreActive(store.id)
+  const canOrder = ready && active
 
   // Filter items by storeId
   const storeItems = ITEMS.filter((i) => i.storeId === routeId)
@@ -31,15 +31,6 @@ function StoreContent() {
   const filteredItems = category === "all"
     ? storeItems
     : storeItems.filter((i) => i.category === category)
-
-  const handleAdd = (item: Item) => {
-    const existing = cartItems.find((c) => c.id === item.id)
-    if (existing) {
-      increment(item.id)
-    } else {
-      add(item)
-    }
-  }
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat)
@@ -52,6 +43,7 @@ function StoreContent() {
   return (
     <div className="max-w-[480px] mx-auto p-4">
       <NavBar />
+      {!canOrder && <p role="status" className="mb-3 rounded-xl bg-amber-100 p-3 text-sm font-semibold text-amber-900">{active ? 'Store availability not yet confirmed' : BUSY_MESSAGE}</p>}
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           {store.name}
@@ -83,7 +75,7 @@ function StoreContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 px-3 pb-32">
+      <fieldset disabled={!canOrder} aria-label="Products" className="disabled:opacity-60 grid grid-cols-2 gap-2.5 px-3 pb-32">
         {filteredItems.length === 0 ? (
           <div className="col-span-2 text-center py-8 text-slate-500">
             No items in this category
@@ -95,10 +87,10 @@ function StoreContent() {
             </div>
           ))
         )}
-      </div>
+      </fieldset>
 
-      <StickyCart onOpenCheckout={handleOpenCheckout} />
-      <CheckoutDrawer onClose={() => setShowCheckout(false)} isOpen={showCheckout} />
+      {canOrder && <StickyCart onOpenCheckout={handleOpenCheckout} />}
+      <CheckoutDrawer onClose={() => setShowCheckout(false)} isOpen={showCheckout && canOrder} />
     </div>
   )
 }

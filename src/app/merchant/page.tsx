@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { useOrders } from '@/context/order-context'
 import { OrderStatus, STORES, Store } from '@/data/mockData'
 import { NavBar } from '@/components/nav-bar'
+import { useStoreStatus } from '@/context/store-status-context'
 
 const STORAGE_KEY = 'hyperlocal_merchant_store_id'
 const ADMIN_STORE_ID = 'admin'
@@ -125,6 +126,28 @@ function normalizeStatus(status: string) {
   return status.toLowerCase()
 }
 
+function AvailabilityToggle({ store, compact = false }: { store: Store; compact?: boolean }) {
+  const { ready, isStoreActive, setStoreActive } = useStoreStatus()
+  const active = isStoreActive(store.id)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function toggle() {
+    setSaving(true)
+    setFailed(false)
+    try { await setStoreActive(store.id, !active) }
+    catch { setFailed(true) }
+    finally { setSaving(false) }
+  }
+  return <div>
+    <button type="button" role="switch" aria-label={`${store.name} accepting orders`} aria-checked={active}
+      disabled={!ready || saving} onClick={toggle}
+      className={`rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-60 ${active ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-800'}`}>
+      {compact && 'Store Status: '}{!ready ? 'Unavailable' : compact ? (active ? 'Accepting Orders' : 'Busy') : (active ? 'Active' : 'Inactive')}
+    </button>
+    {failed && <p role="alert" className="text-xs text-red-700">Could not save. Try again.</p>}
+  </div>
+}
+
 function MerchantContent({
   activeStoreId,
   onSwitchStore,
@@ -176,11 +199,12 @@ function MerchantContent({
 
       {/* Active-store banner */}
       <div className="mb-4 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-indigo-50 border border-indigo-100">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-indigo-800 uppercase tracking-wider">
             Active Store
           </span>
           <span className="text-sm font-medium text-slate-900">{activeStoreName}</span>
+          {activeStore && <AvailabilityToggle store={activeStore} compact />}
         </div>
         <button
           type="button"
@@ -199,6 +223,15 @@ function MerchantContent({
       </header>
 
       {/* Status filter dot-stepper bar */}
+      {activeStoreId === ADMIN_STORE_ID && (
+        <section className="mb-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
+          <h2 className="font-bold text-slate-900">Store Availability (Admin Control)</h2>
+          {STORES.map(store => <div key={store.id} className="flex items-center justify-between gap-2 text-sm">
+            <span>{store.name}</span><AvailabilityToggle store={store} />
+          </div>)}
+        </section>
+      )}
+
       <div className="mb-4">
         <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between">
