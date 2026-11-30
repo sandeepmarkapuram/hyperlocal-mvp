@@ -153,12 +153,13 @@ function MerchantContent({
     ? storeFilteredOrders
     : storeFilteredOrders.filter((o) => normalizeStatus(o.status) === statusFilter)
 
-  const statusLabels: Record<OrderStatus, string> = {
+  const statusLabels: Record<OrderStatus | 'cancelled', string> = {
     received: 'Received',
     accepted: 'Accepted',
     packed: 'Packed',
     'out-for-delivery': 'Out for Delivery',
     delivered: 'Delivered',
+    cancelled: 'Cancelled',
   }
 
   const statusColors: Record<OrderStatus, string> = {
@@ -213,7 +214,7 @@ function MerchantContent({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              All ({orders.length})
+              All ({storeFilteredOrders.length})
             </button>
           </div>
 
@@ -232,7 +233,7 @@ function MerchantContent({
             ))}
             {STATUS_STEPS.map((step) => {
               const active = statusFilter === step.key
-              const count = orders.filter((o) => normalizeStatus(o.status) === step.key).length
+              const count = storeFilteredOrders.filter((o) => normalizeStatus(o.status) === step.key).length
               return (
                 <button
                   key={step.key}
