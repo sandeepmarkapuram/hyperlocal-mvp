@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { CatalogProvider } from "@/context/catalog-context";
 import { Providers } from "@/context/providers";
 import { StoreStatusProvider } from "@/context/store-status-context";
 import { AuthProvider } from "@/context/auth-context";
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="bg-[#F4F6FB] text-slate-900 antialiased min-h-screen shadow-sm">
         <AuthProvider>
-          <StoreStatusProvider><Providers>{children}</Providers></StoreStatusProvider>
+          <StoreStatusProvider><CatalogProvider><Providers>{children}</Providers></CatalogProvider></StoreStatusProvider>
         </AuthProvider>
       </body>
     </html>

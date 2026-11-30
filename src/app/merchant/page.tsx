@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useSearchParams } from 'next/navigation'
 import { useOrders } from '@/context/order-context'
 import { OrderStatus, STORES, Store } from '@/data/mockData'
+import { Inventory } from '@/components/inventory'
+import { useCatalog } from '@/context/catalog-context'
 import { NavBar } from '@/components/nav-bar'
 import { useStoreStatus } from '@/context/store-status-context'
 
@@ -155,13 +157,15 @@ function MerchantContent({
   activeStoreId: string
   onSwitchStore: () => void
 }) {
+  const [tab, setTab] = useState<'Orders' | 'Inventory'>('Orders')
+  const { stores } = useCatalog()
   const router = useRouter()
   const searchParams = useSearchParams()
   const statusFilter = (searchParams.get('status') || 'all').toLowerCase()
 
   const { orders, updateOrderStatus } = useOrders()
 
-  const activeStore: Store | undefined = STORES.find((s) => s.id === activeStoreId)
+  const activeStore: Store | undefined = stores.find((s) => s.id === activeStoreId)
   const activeStoreName =
     activeStoreId === ADMIN_STORE_ID
       ? ADMIN_STORE_NAME
@@ -215,6 +219,11 @@ function MerchantContent({
         </button>
       </div>
 
+      <nav aria-label="Merchant dashboard" className="mb-4 flex rounded-full bg-slate-200 p-1">
+        {(['Orders', 'Inventory'] as const).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
+          className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
+      </nav>
+      {tab === 'Inventory' ? <Inventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
@@ -226,7 +235,7 @@ function MerchantContent({
       {activeStoreId === ADMIN_STORE_ID && (
         <section className="mb-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
           <h2 className="font-bold text-slate-900">Store Availability (Admin Control)</h2>
-          {STORES.map(store => <div key={store.id} className="flex items-center justify-between gap-2 text-sm">
+          {stores.map(store => <div key={store.id} className="flex items-center justify-between gap-2 text-sm">
             <span>{store.name}</span><AvailabilityToggle store={store} />
           </div>)}
         </section>
@@ -373,6 +382,7 @@ function MerchantContent({
           })}
         </div>
       )}
+      </>}
     </div>
   )
 }

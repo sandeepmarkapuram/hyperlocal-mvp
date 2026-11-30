@@ -4,7 +4,7 @@ import { useParams } from "next/navigation"
 import { useState, Suspense, useEffect } from "react"
 import { useSetActiveStore } from "@/context/cart-context"
 import { BUSY_MESSAGE, useStoreStatus } from "@/context/store-status-context"
-import { ITEMS, findStore, CATEGORIES } from "@/data/mockData"
+import { useCatalog } from "@/context/catalog-context"
 import { NavBar } from "@/components/nav-bar"
 import { ProductCard } from "@/components/product-card"
 import { StickyCart } from "@/components/sticky-cart"
@@ -16,16 +16,17 @@ function StoreContent() {
   useEffect(() => {
     if (routeId) setStore(routeId)
   }, [routeId, setStore])
-  const store = findStore(routeId)
+  const { stores, products, loading } = useCatalog()
+  const store = stores.find(s => s.id === routeId)
   const [category, setCategory] = useState("all")
   const [showCheckout, setShowCheckout] = useState(false)
   const { ready, isStoreActive } = useStoreStatus()
-  if (!store) return <div className="p-8">Store not found</div>
+  if (!store) return <div className="p-8">{loading ? 'Loading store...' : 'Store not found'}</div>
   const active = isStoreActive(store.id)
   const canOrder = ready && active
 
   // Filter items by storeId
-  const storeItems = ITEMS.filter((i) => i.storeId === routeId)
+  const storeItems = products.filter((i) => i.storeId === routeId)
 
   // Further filter by category if not "all"
   const filteredItems = category === "all"
@@ -54,14 +55,14 @@ function StoreContent() {
       </header>
 
       <div className="mb-4">
-        <div className="flex gap-2 overflo-auto scrollbar-hide">
+        <div className="flex gap-2 overflow-auto scrollbar-hide">
           <button
             onClick={() => setCategory("all")}
             className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium transition"
           >
             All
           </button>
-          {CATEGORIES.map((cat) => {
+          {Array.from(new Set(storeItems.map(item => item.category))).map((cat) => {
             return (
               <button
                 key={cat}

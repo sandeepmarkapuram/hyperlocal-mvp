@@ -7,7 +7,7 @@ import { useOrders } from "@/context/order-context"
 import { BUSY_MESSAGE, useStoreStatus } from "@/context/store-status-context"
 import { useAuth } from "@/context/auth-context"
 import { supabase } from "@/lib/supabase"
-import { findStore } from "@/data/mockData"
+import { useCatalog } from "@/context/catalog-context"
 import type { CartItem } from "@/data/mockData"
 
 interface CustomerInfo {
@@ -19,6 +19,7 @@ interface CustomerInfo {
 const CUSTOMER_INFO_KEY = 'hyperlocal_customer_info'
 
 export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpen: boolean }) {
+  const { stores } = useCatalog()
   const router = useRouter()
   const { clear, items, count, total, activeStoreId } = useCart()
   const { placeOrder } = useOrders()
@@ -41,7 +42,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
     if (!canSubmit || submitting || !name.trim() || !formattedPhone.trim()) return
     setOrderError('')
     setSubmitting(true)
-    const store = activeStoreId ? findStore(activeStoreId) : null
+    const store = stores.find(s => s.id === activeStoreId)
     const order = {
       id: "ORD-" + Date.now(),
       storeId: activeStoreId || "",

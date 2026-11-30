@@ -27,8 +27,8 @@ export function ProductCard({ item }: { item: Item }) {
             ⚡ 14 MINS
           </span>
         ) : (
-          <span className="text-[3xs] text-slate-500 opacity-50 mt-1">
-            Out of stock
+          <span className="inline-block rounded-full bg-slate-100 px-2 text-xs text-slate-600 mt-1">
+            Out of Stock
           </span>
         )}
       </div>
@@ -37,15 +37,16 @@ export function ProductCard({ item }: { item: Item }) {
           <>
             <button
               onClick={() => decrement(item.id)}
-              className="bg-[#0C831F] text-white font-bold rounded-lg w-8 h-8 shrink-0"
+              className="disabled:bg-slate-300 bg-[#0C831F] text-white font-bold rounded-lg w-8 h-8 shrink-0"
               aria-label="Decrease quantity"
             >
               −
             </button>
             <span className="w-6 text-center font-bold text-slate-900 text-xs">{q}</span>
             <button
+              disabled={!item.inStock}
               onClick={() => increment(item.id)}
-              className="bg-[#0C831F] text-white font-bold rounded-lg w-8 h-8 shrink-0"
+              className="disabled:bg-slate-300 bg-[#0C831F] text-white font-bold rounded-lg w-8 h-8 shrink-0"
               aria-label="Increase quantity"
             >
               +
@@ -54,10 +55,10 @@ export function ProductCard({ item }: { item: Item }) {
         ) : (
           <button
             onClick={() => add(item)}
-            className="border border-[#0C831F] bg-[#F7FFF9] text-[#0C831F] font-bold rounded-lg w-full py-2 text-sm shrink-0"
+            className="disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-500 border border-[#0C831F] bg-[#F7FFF9] text-[#0C831F] font-bold rounded-lg w-full py-2 text-sm shrink-0"
             disabled={!item.inStock}
           >
-            {item.inStock ? '+ Add' : 'Out of Stock'}
+            + Add
           </button>
         )}
       </div>

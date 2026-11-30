@@ -3,18 +3,20 @@
 import { Suspense, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { STORES, CATEGORIES } from "@/data/mockData"
+import { useCatalog } from "@/context/catalog-context"
+import { CATEGORIES } from "@/data/mockData"
 import { NavBar } from "@/components/nav-bar"
 import { StoreCard } from "@/components/store-card"
 import { useStoreStatus } from "@/context/store-status-context"
 
 function StorefrontContent() {
+  const { stores } = useCatalog()
   const { isStoreActive } = useStoreStatus()
   const searchParams = useSearchParams()
   const selectedCategory = searchParams.get("category") || "all"
   const [searchQuery, setSearchQuery] = useState("")
 
-  const searchedStores = STORES.filter((store) => {
+  const searchedStores = stores.filter((store) => {
     const matchesCategory =
       selectedCategory === "all" || store.category === selectedCategory
     const q = searchQuery.trim().toLowerCase()
