@@ -3,28 +3,31 @@
 import { useState, type FormEvent } from 'react'
 import { useCatalog } from '@/context/catalog-context'
 import type { Item } from '@/data/mockData'
+import { useMerchantNotification } from './merchant-notifications'
 
 const field = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm min-w-0'
 const action = 'rounded-lg bg-green-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50'
 
 function useAction() {
+  const notify = useMerchantNotification()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function run(work: () => Promise<void>) {
+  async function run(work: () => Promise<void>, reportSaved = true) {
     setBusy(true)
-    setError('')
-    try { await work() }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not save. Please try again.') }
+    try {
+      await work()
+      if (reportSaved) notify({ type: 'success', message: 'Saved: Inventory updated.' })
+    }
+    catch (e) { notify({ type: 'error', message: e instanceof Error ? e.message : 'Could not save. Please try again.' }) }
     finally { setBusy(false) }
   }
-  return { busy, error, run }
+  return { busy, run }
 }
 
 function InventoryCard({ product, storeName }: { product: Item; storeName?: string }) {
   const { adjustProductStock, updateProductStockQty, updateProductPrice } = useCatalog()
   const [stock, setStock] = useState<string | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
+  const { busy, run } = useAction()
   return <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
     <h3 className="font-semibold">{product.image} {product.name}</h3>
     <p className="text-xs text-slate-600">{[storeName, product.unit, product.category].filter(Boolean).join(' · ')}</p>
@@ -51,13 +54,12 @@ function InventoryCard({ product, storeName }: { product: Item; storeName?: stri
         <button type="button" className={action} disabled={busy} onClick={() => void run(() => adjustProductStock(product.id, 1))}>+1</button>
       </form>
     </div>
-    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </article>
 }
 
 export function Inventory({ activeStoreId }: { activeStoreId: string }) {
   const { stores, products, loading, isSeeded, readError, seedCatalogFromMock, addProduct } = useCatalog()
-  const { busy, error, run } = useAction()
+  const { busy, run } = useAction()
   const [adding, setAdding] = useState(false)
   const admin = activeStoreId === 'admin'
   const visible = admin ? products : products.filter(p => p.storeId === activeStoreId)
@@ -76,9 +78,8 @@ export function Inventory({ activeStoreId }: { activeStoreId: string }) {
     {readError && <p role="alert">{readError}</p>}
     {!isSeeded && <div className="space-y-2 rounded-xl bg-amber-50 p-3">
       <p className="text-sm">Showing demo inventory. A signed-in pilot admin can sync it to enable editing.</p>
-      <button className={action} disabled={!admin || loading || busy || !!readError} onClick={() => void run(seedCatalogFromMock)}>Sync Initial Catalog to Database</button>
+      <button className={action} disabled={!admin || loading || busy || !!readError} onClick={() => void run(seedCatalogFromMock, false)}>Sync Initial Catalog to Database</button>
     </div>}
-    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <fieldset disabled={!isSeeded || !!readError} className="space-y-3 disabled:opacity-60">
       <button className={action} aria-expanded={adding} disabled={busy} onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : '+ Add Item'}</button>
       {adding && <form onSubmit={submit} className="grid grid-cols-2 gap-2 rounded-xl bg-white p-3">

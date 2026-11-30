@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useCatalog, type StoreProfile } from '@/context/catalog-context'
 import { supabase } from '@/lib/supabase'
+import { useMerchantNotification } from './merchant-notifications'
 
 type PinAccess = { activeStoreId: string; pin: string }
 
 function ProfileForm({ storeId, activeStoreId, pin }: PinAccess & { storeId: string }) {
   const { updateStoreProfile } = useCatalog()
+  const notify = useMerchantNotification()
   const [profile, setProfile] = useState<StoreProfile | null>(null)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -28,17 +29,17 @@ function ProfileForm({ storeId, activeStoreId, pin }: PinAccess & { storeId: str
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const text = (key: keyof StoreProfile) => String(form.get(key) ?? '').trim()
-    setSaving(true); setSaved(false); setError('')
+    setSaving(true); setError('')
     try {
       await updateStoreProfile(storeId, { name: text('name'), ownerName: text('ownerName'), phone: text('phone'),
         upiId: text('upiId'), deliveryTime: text('deliveryTime'), minOrder: Number(text('minOrder')) }, activeStoreId, pin)
-      setSaved(true)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save profile.') }
+      notify({ type: 'success', message: 'Saved: Store profile updated.' })
+    } catch (e) { notify({ type: 'error', message: e instanceof Error ? e.message : 'Could not save profile.' }) }
     finally { setSaving(false) }
   }
 
   if (!profile) return error ? <p role="alert">{error}</p> : <p role="status">Loading store profile...</p>
-  return <form onSubmit={save} onChange={() => setSaved(false)} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+  return <form onSubmit={save} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
     <h2 className="font-bold">Store Profile</h2>
     <fieldset disabled={saving} className="space-y-3">
       {([['name', 'Store Name'], ['ownerName', 'Owner Name'], ['phone', 'Mobile Number'], ['upiId', 'UPI ID'],
@@ -51,8 +52,6 @@ function ProfileForm({ storeId, activeStoreId, pin }: PinAccess & { storeId: str
         </label>)}
       <button className="bg-[#0C831F] text-white font-semibold w-full py-2.5 rounded-xl">{saving ? 'Saving…' : 'Save Profile'}</button>
     </fieldset>
-    {error && <p role="alert" className="text-red-700">{error}</p>}
-    {saved && <p role="status" className="rounded-xl bg-green-50 p-3 text-green-800">Profile updated!</p>}
   </form>
 }
 

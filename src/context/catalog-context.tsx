@@ -16,6 +16,7 @@ type MerchantInput = {
 }
 type Catalog = {
   refreshCatalog(): Promise<void>
+  removeStore(activeStoreId: string, adminPin: string, storeId: string): Promise<void>
   updateStoreProfile(storeId: string, input: StoreProfile, activeStoreId: string, pin: string): Promise<void>
   onboardStore(input: MerchantInput): Promise<{ id: string; pin: string }>
   updateStorePin(storeId: string, newPin: string): Promise<void>
@@ -53,16 +54,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       return
     }
     setReadError('')
-    const seeded = s.data.length > 0 && p.data.length > 0
-    setSeeded(seeded)
-    setStores(s.data.length ? s.data.map(row => {
+    setSeeded(s.data.length > 0)
+    setStores(s.data.map(row => {
       const demo = STORES.find(store => store.id === row.id)
       return { ...row, address: demo?.address ?? '', image: demo?.image ?? '🏪', tags: demo?.tags ?? [] }
-    }) : STORES)
-    setProducts(seeded ? p.data.map(({ stock_qty, in_stock, ...row }) => {
+    }))
+    setProducts(p.data.map(({ stock_qty, in_stock, ...row }) => {
       const stockQty = stock_qty ?? (in_stock ? 20 : 0)
       return { ...row, stockQty, inStock: stockQty > 0 }
-    }) : ITEMS)
+    }))
   }, [])
   useEffect(() => {
     const initialRead = window.setTimeout(refresh, 0)
@@ -102,6 +102,16 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.from('stores').update({ pin: newPin }).eq('id', storeId).select('id').single()
     if (error) throw new Error(error.message)
     setStores(prev => prev.map(store => store.id === storeId ? { ...store, pin: newPin } : store))
+  }
+  async function removeStore(activeStoreId: string, adminPin: string, storeId: string): Promise<void> {
+    const { error } = await supabase.rpc('remove_store_with_pin', {
+      p_active_store_id: activeStoreId, p_pin: adminPin, p_store_id: storeId,
+    })
+    if (error) throw new Error(error.message)
+    ++version.current
+    setStores(prev => prev.filter(store => store.id !== storeId))
+    setProducts(prev => prev.filter(product => product.storeId !== storeId))
+    void refresh()
   }
   async function updateStoreProfile(storeId: string, input: StoreProfile, activeStoreId: string, pin: string) {
     const { name, ownerName, phone, upiId, deliveryTime, minOrder } = input
@@ -150,7 +160,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     await refresh()
   }
   return <Context.Provider value={{ stores, products: products.map(p => pending[p.id] ? { ...p, ...pending[p.id] } : p), loading, isSeeded, readError,
-    refreshCatalog: refresh, updateStoreProfile, onboardStore, updateStorePin, seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
+    refreshCatalog: refresh, removeStore, updateStoreProfile, onboardStore, updateStorePin, seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
 }
 export function useCatalog() {
   const catalog = useContext(Context)

@@ -7,6 +7,7 @@ import { useOrders } from '@/context/order-context'
 import { type OrderStatus, type Store } from '@/data/mockData'
 import { supabase } from '@/lib/supabase'
 import { Merchants } from '@/components/merchants'
+import { MerchantNotifications } from '@/components/merchant-notifications'
 import { MerchantProfile } from '@/components/store-profile'
 import { Inventory } from '@/components/inventory'
 import { useCatalog } from '@/context/catalog-context'
@@ -223,6 +224,7 @@ function MerchantContent({
       <NavBar />
 
       {/* Active-store banner */}
+      <MerchantNotifications>
       <div className="mb-4 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-indigo-50 border border-indigo-100">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-indigo-800 uppercase tracking-wider">
@@ -245,7 +247,7 @@ function MerchantContent({
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
       {tab === 'Profile' ? (verifiedPin ? <MerchantProfile activeStoreId={activeStoreId} pin={verifiedPin} /> :
-        <button type="button" onClick={onSwitchStore}>Unlock with your PIN to edit this profile.</button>) : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
+        <button type="button" onClick={onSwitchStore}>Unlock with your PIN to edit this profile.</button>) : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants unlockedPin={verifiedPin} availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
@@ -405,6 +407,7 @@ function MerchantContent({
         </div>
       )}
       </>}
+      </MerchantNotifications>
     </div>
   )
 }
