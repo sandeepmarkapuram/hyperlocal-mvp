@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useCatalog, type StoreProfile } from '@/context/catalog-context'
 import { supabase } from '@/lib/supabase'
 
-function ProfileForm({ storeId }: { storeId: string }) {
+type PinAccess = { activeStoreId: string; pin: string }
+
+function ProfileForm({ storeId, activeStoreId, pin }: PinAccess & { storeId: string }) {
   const { updateStoreProfile } = useCatalog()
   const [profile, setProfile] = useState<StoreProfile | null>(null)
   const [saving, setSaving] = useState(false)
@@ -12,15 +14,15 @@ function ProfileForm({ storeId }: { storeId: string }) {
   useEffect(() => {
     let current = true
     async function load() {
-      const { data, error } = await supabase.rpc('get_store_profile', { p_store_id: storeId })
+      const { data, error } = await supabase.rpc('get_store_profile_with_pin', { p_store_id: storeId, p_active_store_id: activeStoreId, p_pin: pin })
         .select('name,ownerName:owner_name,phone,upiId:upi_id,deliveryTime:delivery_time,minOrder:min_order').single<StoreProfile>()
       if (!current) return
-      if (error || !data) setError('Could not load this profile. Sign in with the merchant or Pilot Admin account and reopen Profile.')
+      if (error || !data) setError('Could not load this store profile. Check your connection and unlock the store again.')
       else setProfile({ ...data, ownerName: data.ownerName ?? '', phone: data.phone ?? '', upiId: data.upiId ?? '' })
     }
     void load()
     return () => { current = false }
-  }, [storeId])
+  }, [storeId, activeStoreId, pin])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -29,13 +31,13 @@ function ProfileForm({ storeId }: { storeId: string }) {
     setSaving(true); setSaved(false); setError('')
     try {
       await updateStoreProfile(storeId, { name: text('name'), ownerName: text('ownerName'), phone: text('phone'),
-        upiId: text('upiId'), deliveryTime: text('deliveryTime'), minOrder: Number(text('minOrder')) })
+        upiId: text('upiId'), deliveryTime: text('deliveryTime'), minOrder: Number(text('minOrder')) }, activeStoreId, pin)
       setSaved(true)
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save profile.') }
     finally { setSaving(false) }
   }
 
-  if (!profile) return error ? <p role="alert">{error}</p> : <p>Loading store profile…</p>
+  if (!profile) return error ? <p role="alert">{error}</p> : <p role="status">Loading store profile...</p>
   return <form onSubmit={save} onChange={() => setSaved(false)} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
     <h2 className="font-bold">Store Profile</h2>
     <fieldset disabled={saving} className="space-y-3">
@@ -54,17 +56,17 @@ function ProfileForm({ storeId }: { storeId: string }) {
   </form>
 }
 
-export function MerchantProfile({ activeStoreId }: { activeStoreId: string }) {
+export function MerchantProfile({ activeStoreId, pin }: PinAccess) {
   const { stores, loading } = useCatalog()
-  const [selected, setSelected] = useState('')
+  const [profileStoreId, setProfileStoreId] = useState(() => stores[0]?.id ?? '')
   const admin = activeStoreId === 'admin'
-  const storeId = admin ? selected || stores[0]?.id : activeStoreId
-  if (loading) return <p>Loading stores…</p>
+  const store = admin ? stores.find(s => s.id === profileStoreId) ?? stores[0] : stores.find(s => s.id === activeStoreId)
+  if (loading) return <p role="status">Loading store profile...</p>
   return <section className="space-y-3">
     {admin && <label className="block text-sm font-medium">Store to edit
-      <select value={storeId ?? ''} onChange={e => setSelected(e.target.value)} className="block w-full rounded-xl border bg-white p-2">
+      <select value={store?.id ?? ''} onChange={e => setProfileStoreId(e.target.value)} className="block w-full rounded-xl border bg-white p-2">
         {stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
       </select></label>}
-    {storeId && <ProfileForm key={storeId} storeId={storeId} />}
+    {store ? <ProfileForm key={store.id} storeId={store.id} activeStoreId={activeStoreId} pin={pin} /> : <p>No store profile available.</p>}
   </section>
 }

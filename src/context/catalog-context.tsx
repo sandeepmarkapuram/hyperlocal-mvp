@@ -16,7 +16,7 @@ type MerchantInput = {
 }
 type Catalog = {
   refreshCatalog(): Promise<void>
-  updateStoreProfile(storeId: string, input: StoreProfile): Promise<void>
+  updateStoreProfile(storeId: string, input: StoreProfile, activeStoreId: string, pin: string): Promise<void>
   onboardStore(input: MerchantInput): Promise<{ id: string; pin: string }>
   updateStorePin(storeId: string, newPin: string): Promise<void>
   stores: Store[]; products: Item[]; loading: boolean; isSeeded: boolean; readError: string
@@ -103,15 +103,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (error) throw new Error(error.message)
     setStores(prev => prev.map(store => store.id === storeId ? { ...store, pin: newPin } : store))
   }
-  async function updateStoreProfile(storeId: string, input: StoreProfile) {
+  async function updateStoreProfile(storeId: string, input: StoreProfile, activeStoreId: string, pin: string) {
     const { name, ownerName, phone, upiId, deliveryTime, minOrder } = input
-    const result = await supabase.rpc('update_store_profile', { p_store_id: storeId, p_name: name,
+    const { error } = await supabase.rpc('update_store_profile_with_pin', { p_active_store_id: activeStoreId, p_pin: pin, p_store_id: storeId, p_name: name,
       p_owner_name: ownerName, p_phone: phone, p_upi_id: upiId, p_delivery_time: deliveryTime, p_min_order: minOrder })
-    // Only fall back when the function is absent, never on denied authorization.
-    const { error } = result.error?.code === 'PGRST202'
-      ? await supabase.from('stores').update({ name, owner_name: ownerName, phone, upi_id: upiId,
-        delivery_time: deliveryTime, min_order: minOrder }).eq('id', storeId).select('id').single()
-      : result
     if (error) throw new Error(error.message)
     ++version.current
     setStores(prev => prev.map(store => store.id === storeId ? { ...store, name, deliveryTime, minOrder } : store))

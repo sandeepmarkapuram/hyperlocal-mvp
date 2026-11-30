@@ -44,7 +44,7 @@ function PinGate({ onUnlock, lastVerified }: { onUnlock: (storeId: string, pin: 
       const { data, error, status } = await supabase.rpc('verify_merchant_pin', { p_store_id: selectedStoreId, p_pin: pin })
       const offline = !!error && status === 0 && !navigator.onLine
       if (error && !offline) return setError('Could not verify the PIN. Please try again.')
-      const cached = selectedStoreId === ADMIN_STORE_ID ? '9999' : stores.find(s => s.id === selectedStoreId)?.pin ?? (lastVerified?.id === selectedStoreId ? lastVerified.pin : undefined)
+      const cached = lastVerified?.id === selectedStoreId ? lastVerified.pin : stores.find(s => s.id === selectedStoreId)?.pin
       if (offline ? pin === cached : data === true) onUnlock(selectedStoreId, pin)
       else setError(offline && !cached ? 'Connect to verify this store’s PIN.' : 'Invalid PIN.')
     } catch { setError('Could not verify the PIN. Please try again.') }
@@ -170,9 +170,11 @@ function MerchantInventory({ activeStoreId }: { activeStoreId: string }) {
 
 function MerchantContent({
   activeStoreId,
+  verifiedPin,
   onSwitchStore,
 }: {
   activeStoreId: string
+  verifiedPin: string | null
   onSwitchStore: () => void
 }) {
   const [tab, setTab] = useState<'Orders' | 'Inventory' | 'Merchants' | 'Profile'>('Orders')
@@ -242,7 +244,8 @@ function MerchantContent({
         {(['Orders', 'Inventory', 'Merchants', 'Profile'] as const).filter(label => label !== 'Merchants' || activeStoreId === ADMIN_STORE_ID).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
-      {tab === 'Profile' ? <MerchantProfile activeStoreId={activeStoreId} /> : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
+      {tab === 'Profile' ? (verifiedPin ? <MerchantProfile activeStoreId={activeStoreId} pin={verifiedPin} /> :
+        <button type="button" onClick={onSwitchStore}>Unlock with your PIN to edit this profile.</button>) : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
@@ -430,7 +433,7 @@ export default function MerchantPage() {
       {activeStoreId === null ? (
         <PinGate onUnlock={handleUnlock} lastVerified={lastVerified} />
       ) : (
-        <MerchantContent activeStoreId={activeStoreId} onSwitchStore={handleSwitchStore} />
+        <MerchantContent activeStoreId={activeStoreId} verifiedPin={lastVerified?.id === activeStoreId ? lastVerified.pin : null} onSwitchStore={handleSwitchStore} />
       )}
     </Suspense>
   )
