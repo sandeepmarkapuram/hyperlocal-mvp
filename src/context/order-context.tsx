@@ -132,6 +132,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       const id = 'ORD-' + Date.now()
       const createdAt = new Date().toISOString()
       const order: Order = { ...input, id, status: 'received', createdAt }
+      // The database trigger reserves all lines atomically with this insert.
       const { error } = await supabase.from('orders').insert(toOrderRow(order))
       if (error) throw new Error(error.message)
       setOrders(prev => prev.some(o => o.id === id) ? prev : [order, ...prev])
@@ -140,17 +141,12 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   )
 
   const updateOrderStatus = useCallback(
-    (id: string, status: OrderStatus) => {
-      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)))
-      supabase
-        .from('orders')
-        .update({ status })
-        .eq('id', id)
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to update order status', error)
-          }
-        })
+    async (id: string, status: OrderStatus) => {
+      // Restock only on a committed transition to cancelled (database trigger).
+      const { data, error } = await supabase.from('orders').update({ status }).eq('id', id)
+        .neq('status', 'cancelled').select('id').maybeSingle()
+      if (error) console.error('Failed to update order status', error)
+      if (data) setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
     },
     []
   )

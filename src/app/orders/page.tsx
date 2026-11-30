@@ -16,9 +16,6 @@ const ORDER_STATUS_STEPS: { key: OrderStatus; label: string }[] = [
 ]
 
 const ACTIVE_COLOR = '#0C831F'
-// "Cancelled" is a customer-facing state not present in the OrderStatus union,
-// so it is carried as a plain string and cast when calling updateOrderStatus.
-const CANCELLED_STATUS: string = 'Cancelled'
 
 function formatOrderTime(createdAt: string): string {
   return new Date(createdAt).toLocaleString('en-IN', {
@@ -36,10 +33,7 @@ function OrderCard({
   order: Order
   updateOrderStatus: (id: string, status: OrderStatus) => void
 }) {
-  // Widen to string so the "Cancelled" state can be compared (OrderStatus has
-  // no overlap with the "Cancelled" literal).
-  const status: string = order.status
-  const isCancelled = status === CANCELLED_STATUS
+  const isCancelled = order.status.toLowerCase() === 'cancelled'
   const currentIndex = ORDER_STATUS_STEPS.findIndex(
     (step) => step.key === order.status
   )
@@ -121,7 +115,7 @@ function OrderCard({
       {order.status === 'received' && (
         <button
           type="button"
-          onClick={() => updateOrderStatus(order.id, CANCELLED_STATUS as OrderStatus)}
+          onClick={() => updateOrderStatus(order.id, 'cancelled')}
           className="w-full rounded-xl bg-[#0C831F] py-3 text-sm font-semibold text-white"
         >
           Cancel Order

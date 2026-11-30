@@ -19,12 +19,13 @@ interface CustomerInfo {
 const CUSTOMER_INFO_KEY = 'hyperlocal_customer_info'
 
 export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpen: boolean }) {
-  const { stores } = useCatalog()
+  const { stores, products } = useCatalog()
   const router = useRouter()
   const { clear, items, count, total, activeStoreId } = useCart()
   const { placeOrder } = useOrders()
   const { ready, isStoreActive } = useStoreStatus()
-  const canSubmit = !!activeStoreId && ready && isStoreActive(activeStoreId) && count > 0
+  const exceedsStock = items.some(i => i.qty > (products.find(p => p.id === i.id)?.stockQty ?? 0))
+  const canSubmit = !!activeStoreId && ready && isStoreActive(activeStoreId) && count > 0 && !exceedsStock
   const [orderError, setOrderError] = useState('')
   const { user, profile, refreshProfile } = useAuth()
   const [name, setName] = useState(profile?.full_name ?? "")
@@ -51,7 +52,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
       phone: formattedPhone,
       address: address,
       paymentMode,
-      items: items.map((i: CartItem) => ({ name: i.name, qty: i.qty, price: i.price })),
+      items: items.map((i: CartItem) => ({ productId: i.id, name: i.name, qty: i.qty, price: i.price })),
       total,
       status: "received",
       createdAt: new Date().toISOString(),
@@ -152,6 +153,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
             </div>
           </div>
           {orderError && <p role="alert" className="text-sm text-red-700">{orderError}</p>}
+          {exceedsStock && <p role="alert">Stock has changed. Reduce the quantity in your cart before ordering.</p>}
           <div className="flex gap-3 pt-4">
             <button onClick={onClose} className="flex-1 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-medium hover:border-slate-400 transition">Cancel</button>
             <button onClick={handlePlaceOrder} disabled={!canSubmit || submitting} className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed">

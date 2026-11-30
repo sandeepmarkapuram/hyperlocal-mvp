@@ -4,18 +4,24 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { ITEMS, STORES, type Item, type Store } from '@/data/mockData'
 import { supabase } from '@/lib/supabase'
 
-type NewProduct = Pick<Item, 'storeId' | 'name' | 'price' | 'unit' | 'category'>
+type NewProduct = Pick<Item, 'storeId' | 'name' | 'price' | 'unit' | 'category'> & { stockQty?: number }
+type ProductRow = Omit<Item, 'inStock' | 'stockQty'> & { stock_qty: number | null; in_stock: boolean }
+function normalizeQty(qty: number) {
+  if (!Number.isFinite(qty)) throw new Error('Enter a valid stock quantity.')
+  return Math.max(0, Math.floor(qty))
+}
 type Catalog = {
   stores: Store[]; products: Item[]; loading: boolean; isSeeded: boolean; readError: string
   seedCatalogFromMock(): Promise<void>
-  toggleProductStock(id: string, inStock: boolean): Promise<void>
+  updateProductStockQty(id: string, newQty: number): Promise<void>
+  adjustProductStock(id: string, delta: number): Promise<void>
   updateProductPrice(id: string, price: number): Promise<void>
   addProduct(input: NewProduct): Promise<void>
 }
 const Context = createContext<Catalog | null>(null)
 type StoreRow = Pick<Store, 'id' | 'name' | 'category' | 'rating' | 'deliveryTime' | 'distance'> & { minOrder: number }
 const storeColumns = 'id,name,category,rating,deliveryTime:delivery_time,distance,minOrder:min_order'
-const productColumns = 'id,storeId:store_id,name,price,unit,category,inStock:in_stock,image:image_url'
+const productColumns = 'id,storeId:store_id,name,price,unit,category,stock_qty,in_stock,image:image_url'
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [stores, setStores] = useState(STORES)
@@ -29,7 +35,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const request = ++version.current
     const [s, p] = await Promise.all([
       supabase.from('stores').select(storeColumns).order('id').returns<StoreRow[]>(),
-      supabase.from('products').select(productColumns).order('id').returns<Item[]>(),
+      supabase.from('products').select(productColumns).order('id').returns<ProductRow[]>(),
     ])
     if (request !== version.current) return
     setLoading(false)
@@ -44,7 +50,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       const demo = STORES.find(store => store.id === row.id)
       return { ...row, address: demo?.address ?? '', image: demo?.image ?? '🏪', tags: demo?.tags ?? [] }
     }) : STORES)
-    setProducts(seeded ? p.data : ITEMS)
+    setProducts(seeded ? p.data.map(({ stock_qty, in_stock, ...row }) => {
+      const stockQty = stock_qty ?? (in_stock ? 20 : 0)
+      return { ...row, stockQty, inStock: stockQty > 0 }
+    }) : ITEMS)
   }, [])
   useEffect(() => {
     const initialRead = window.setTimeout(refresh, 0)
@@ -62,15 +71,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const s = await supabase.from('stores').upsert(STORES.map(({ id, name, category, rating, deliveryTime, distance }) =>
       ({ id, name, category, rating, delivery_time: deliveryTime, distance, min_order: 0 })), options)
     if (s.error) throw new Error(`Sync stores: ${s.error.message}`)
-    const p = await supabase.from('products').upsert(ITEMS.map(({ id, storeId, name, price, unit, category, inStock, image }) =>
-      ({ id, store_id: storeId, name, price, unit, category, in_stock: inStock, image_url: image })), options)
+    const p = await supabase.from('products').upsert(ITEMS.map(({ id, storeId, name, price, unit, category, image }) =>
+      ({ id, store_id: storeId, name, price, unit, category, stock_qty: 20, in_stock: true, image_url: image })), options)
     if (p.error) throw new Error(`Sync products: ${p.error.message}`)
     await refresh()
   }
-  async function update(id: string, patch: { price: number } | { inStock: boolean }) {
+  async function update(id: string, patch: { price: number } | { stockQty: number; inStock: boolean }) {
     setPending(prev => ({ ...prev, [id]: patch }))
     try {
-      const fields = 'inStock' in patch ? { in_stock: patch.inStock } : patch
+      const fields = 'stockQty' in patch ? { stock_qty: patch.stockQty, in_stock: patch.inStock, updated_at: new Date().toISOString() } : patch
       const { error } = await supabase.from('products').update(fields).eq('id', id).select('id').single()
       if (error) throw new Error(error.message)
       ++version.current
@@ -80,13 +89,32 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setPending(prev => { const next = { ...prev }; delete next[id]; return next })
     }
   }
-  async function addProduct({ storeId, ...input }: NewProduct) {
-    const { error } = await supabase.from('products').insert({ ...input, id: 'prod-' + Date.now(), store_id: storeId, in_stock: true, image_url: '📦' })
+  async function updateProductStockQty(id: string, newQty: number) {
+    const stockQty = normalizeQty(newQty)
+    await update(id, { stockQty, inStock: stockQty > 0 })
+  }
+  async function adjustProductStock(id: string, delta: number) {
+    if (!Number.isSafeInteger(delta)) throw new Error('Enter a whole-number adjustment.')
+    const { data, error } = await supabase.rpc('adjust_product_stock', { p_product_id: id, p_delta: delta })
+    if (error?.code === 'PGRST202') {
+      const product = products.find(p => p.id === id)
+      if (!product) throw new Error('Product not found.')
+      return updateProductStockQty(id, product.stockQty + delta)
+    }
+    if (error) throw new Error(error.message)
+    if (typeof data !== 'number') throw new Error('Invalid stock quantity returned.')
+    ++version.current
+    setProducts(prev => prev.map(p => p.id === id ? { ...p, stockQty: data, inStock: data > 0 } : p))
+    await refresh()
+  }
+  async function addProduct({ storeId, stockQty = 20, ...input }: NewProduct) {
+    const safeQty = normalizeQty(stockQty)
+    const { error } = await supabase.from('products').insert({ ...input, id: 'prod-' + Date.now(), store_id: storeId, stock_qty: safeQty, in_stock: safeQty > 0, image_url: '📦' })
     if (error) throw new Error(error.message)
     await refresh()
   }
   return <Context.Provider value={{ stores, products: products.map(p => pending[p.id] ? { ...p, ...pending[p.id] } : p), loading, isSeeded, readError,
-    seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), toggleProductStock: (id, inStock) => update(id, { inStock }) }}>{children}</Context.Provider>
+    seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
 }
 export function useCatalog() {
   const catalog = useContext(Context)

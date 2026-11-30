@@ -219,6 +219,7 @@ function MerchantContent({
   }
 
   const statusColors: Record<OrderStatus, string> = {
+    cancelled: 'bg-red-100 text-red-800',
     received: 'bg-yellow-100 text-yellow-800',
     accepted: 'bg-indigo-100 text-indigo-800',
     packed: 'bg-green-100 text-green-800',

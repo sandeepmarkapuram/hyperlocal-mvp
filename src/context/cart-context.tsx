@@ -17,7 +17,7 @@ interface CartContextValue {
   count: number
   total: number
   add: (item: Item) => void
-  increment: (id: string) => void
+  increment: (item: Item) => void
   decrement: (id: string) => void
   remove: (id: string) => void
   clear: () => void
@@ -76,6 +76,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const storeItems = prev.itemsByStore[prev.activeStoreId ?? ''] ?? []
       const existing = storeItems.find((i) => i.id === item.id)
+      if (prev.activeStoreId !== item.storeId || (existing?.qty ?? 0) >= item.stockQty) return prev
       const nextStoreItems = existing
         ? storeItems.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i))
         : [...storeItems, { id: item.id, name: item.name, price: item.price, unit: item.unit, qty: 1, image: item.image }]
@@ -86,19 +87,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const increment = useCallback((id: string) => {
-    setState((prev) => {
-      const key = prev.activeStoreId ?? ''
-      const storeItems = prev.itemsByStore[key] ?? []
-      return {
-        ...prev,
-        itemsByStore: {
-          ...prev.itemsByStore,
-          [key]: storeItems.map((i) => (i.id === id ? { ...i, qty: i.qty + 1 } : i)),
-        },
-      }
-    })
-  }, [])
+  const increment = add
 
   const decrement = useCallback((id: string) => {
     setState((prev) => {

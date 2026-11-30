@@ -21,11 +21,13 @@ export interface Item {
   unit: string;
   image: string;
   inStock: boolean;
+  stockQty: number;
 }
 
-export type OrderStatus = 'received' | 'accepted' | 'packed' | 'out-for-delivery' | 'delivered';
+export type OrderStatus = 'received' | 'accepted' | 'packed' | 'out-for-delivery' | 'delivered' | 'cancelled';
 
 export interface OrderItem {
+  productId?: string; // Absent on historical orders.
   name: string;
   qty: number;
   price: number;
@@ -113,7 +115,7 @@ export const ITEMS: Item[] = [
   { id: 'i15', storeId: 's3', name: 'Toned Milk', category: 'Dairy', price: 62, unit: '1 L', image: '🥛', inStock: true },
   { id: 'i16', storeId: 's3', name: 'Fresh Paneer', category: 'Dairy', price: 90, unit: '200 g', image: '🧀', inStock: true },
   { id: 'i17', storeId: 's3', name: 'Coriander', category: 'Produce', price: 15, unit: 'bunch', image: '🌿', inStock: true },
-];
+].map(item => ({ ...item, stockQty: 20 }));
 
 export const CATEGORIES: StoreCategory[] = ['Kirana', 'Bakery', 'Fresh Produce'];
 

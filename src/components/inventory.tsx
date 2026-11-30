@@ -21,7 +21,8 @@ function useAction() {
 }
 
 function InventoryCard({ product, storeName }: { product: Item; storeName?: string }) {
-  const { toggleProductStock, updateProductPrice } = useCatalog()
+  const { adjustProductStock, updateProductStockQty, updateProductPrice } = useCatalog()
+  const [stock, setStock] = useState<string | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const { busy, error, run } = useAction()
   return <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
@@ -36,11 +37,19 @@ function InventoryCard({ product, storeName }: { product: Item; storeName?: stri
           value={draft ?? product.price} onChange={e => setDraft(e.target.value)} /></label>
         {draft !== null && Number(draft) !== product.price && <button disabled={busy} className={action}>Save</button>}
       </form>
-      <button disabled={busy} aria-label={`${product.name} in stock`} aria-pressed={product.inStock}
-        onClick={() => void run(() => toggleProductStock(product.id, !product.inStock))}
-        className={`rounded-full px-3 py-1 text-xs font-semibold ${product.inStock ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-700'}`}>
-        {product.inStock ? 'In Stock' : 'Out of Stock'}
-      </button>
+      <span className={`rounded-full px-3 py-1 text-xs font-semibold ${product.inStock ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+        Stock: {product.stockQty}{!product.inStock && ' · Out of Stock'}
+      </span>
+      <form className="flex items-center gap-2" onSubmit={e => {
+        e.preventDefault()
+        if (stock !== null) void run(async () => { await updateProductStockQty(product.id, Number(stock)); setStock(null) })
+      }}>
+        <button type="button" className={action} disabled={busy || !product.inStock} onClick={() => void run(() => adjustProductStock(product.id, -1))}>-1</button>
+        <input aria-label={`Stock for ${product.name}`} className={`${field} w-20`} type="number" min="0" step="1" required disabled={busy}
+          value={stock ?? product.stockQty} onChange={e => setStock(e.target.value)} />
+        <button className={action} disabled={busy || stock === null}>Update</button>
+        <button type="button" className={action} disabled={busy} onClick={() => void run(() => adjustProductStock(product.id, 1))}>+1</button>
+      </form>
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
   </article>
@@ -57,7 +66,7 @@ export function Inventory({ activeStoreId }: { activeStoreId: string }) {
     const form = new FormData(e.currentTarget)
     const text = (key: string) => String(form.get(key) ?? '').trim()
     void run(async () => {
-      await addProduct({ storeId: admin ? text('store') : activeStoreId, name: text('name'), price: Number(text('price')), unit: text('unit'), category: text('category') })
+      await addProduct({ storeId: admin ? text('store') : activeStoreId, name: text('name'), price: Number(text('price')), unit: text('unit'), category: text('category'), stockQty: Number(text('stockQty')) })
       setAdding(false)
     })
   }
@@ -80,6 +89,7 @@ export function Inventory({ activeStoreId }: { activeStoreId: string }) {
         <input className={field} name="price" aria-label="Price in rupees" placeholder="Price in ₹" type="number" min="0" step="0.01" required />
         <input className={field} name="unit" aria-label="Unit" placeholder="Unit (e.g. 500 ml)" required pattern=".*\S.*" />
         <input className={field} name="category" aria-label="Category" placeholder="Category" required pattern=".*\S.*" />
+        <label>Initial Stock <input className={`${field} w-20`} name="stockQty" type="number" min="0" step="1" required defaultValue={20} /></label>
         <button className={`${action} col-span-2`} disabled={busy}>Add Item</button>
       </form>}
       {visible.map(p => <InventoryCard key={p.id} product={p} storeName={admin ? stores.find(s => s.id === p.storeId)?.name : undefined} />)}

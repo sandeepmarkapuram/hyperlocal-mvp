@@ -24,7 +24,7 @@ export function ProductCard({ item }: { item: Item }) {
         </p>
         {item.inStock ? (
           <span className="text-[3xs] text-slate-500 mt-1">
-            ⚡ 14 MINS
+            {item.stockQty <= 5 ? `Only ${item.stockQty} left` : '⚡ 14 MINS'}
           </span>
         ) : (
           <span className="inline-block rounded-full bg-slate-100 px-2 text-xs text-slate-600 mt-1">
@@ -44,8 +44,8 @@ export function ProductCard({ item }: { item: Item }) {
             </button>
             <span className="w-6 text-center font-bold text-slate-900 text-xs">{q}</span>
             <button
-              disabled={!item.inStock}
-              onClick={() => increment(item.id)}
+              disabled={q >= item.stockQty}
+              onClick={() => increment(item)}
               className="disabled:bg-slate-300 bg-[#0C831F] text-white font-bold rounded-lg w-8 h-8 shrink-0"
               aria-label="Increase quantity"
             >
@@ -56,7 +56,7 @@ export function ProductCard({ item }: { item: Item }) {
           <button
             onClick={() => add(item)}
             className="disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-500 border border-[#0C831F] bg-[#F7FFF9] text-[#0C831F] font-bold rounded-lg w-full py-2 text-sm shrink-0"
-            disabled={!item.inStock}
+            disabled={q >= item.stockQty}
           >
             + Add
           </button>
