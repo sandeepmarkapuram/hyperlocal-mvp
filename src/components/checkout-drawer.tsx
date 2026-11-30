@@ -24,7 +24,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
   const { clear, items, count, total, activeStoreId } = useCart()
   const { placeOrder } = useOrders()
   const { ready, isStoreActive } = useStoreStatus()
-  const exceedsStock = items.some(i => i.qty > (products.find(p => p.id === i.id)?.stockQty ?? 0))
+  const exceedsStock = items.find(i => i.qty > (products.find(p => p.id === i.id)?.stockQty ?? 0))
   const canSubmit = !!activeStoreId && ready && isStoreActive(activeStoreId) && count > 0 && !exceedsStock
   const [orderError, setOrderError] = useState('')
   const { user, profile, refreshProfile } = useAuth()
@@ -61,7 +61,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
     try {
       await placeOrder(order)
     } catch (error) {
-      setOrderError(error instanceof Error && error.message === BUSY_MESSAGE ? BUSY_MESSAGE : 'Could not place your order. Your cart has been kept. Please try again.')
+      setOrderError(error instanceof Error && (error.message === BUSY_MESSAGE || error.message.startsWith('Sorry, ') || error.message.startsWith('Could not verify stock')) ? error.message : 'Could not place your order. Your cart has been kept. Please try again.')
       setSubmitting(false)
       return
     }
@@ -153,7 +153,7 @@ export function CheckoutDrawer({ onClose, isOpen }: { onClose: () => void; isOpe
             </div>
           </div>
           {orderError && <p role="alert" className="text-sm text-red-700">{orderError}</p>}
-          {exceedsStock && <p role="alert">Stock has changed. Reduce the quantity in your cart before ordering.</p>}
+          {exceedsStock && !orderError && <p role="alert">Sorry, {exceedsStock.name} is out of stock or has insufficient quantity.</p>}
           <div className="flex gap-3 pt-4">
             <button onClick={onClose} className="flex-1 py-2 rounded-xl bg-white border border-slate-300 text-slate-600 text-xs font-medium hover:border-slate-400 transition">Cancel</button>
             <button onClick={handlePlaceOrder} disabled={!canSubmit || submitting} className="flex-1 py-2 rounded-xl bg-indigo-600 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed">

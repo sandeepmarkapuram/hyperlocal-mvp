@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react'
 import { Order, OrderStatus, type OrderItem } from '@/data/mockData'
 import { supabase } from '@/lib/supabase'
+import { useCatalog } from './catalog-context'
 
 interface OrderContextValue {
   orders: Order[]
@@ -68,6 +69,7 @@ const toOrderRow = (order: Order): OrderRow => ({
 
 export function OrderProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([])
+  const { refreshCatalog } = useCatalog()
 
   // Fetch existing orders from Supabase on mount.
   useEffect(() => {
@@ -132,12 +134,35 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       const id = 'ORD-' + Date.now()
       const createdAt = new Date().toISOString()
       const order: Order = { ...input, id, status: 'received', createdAt }
-      // The database trigger reserves all lines atomically with this insert.
+      const requested = new Map<string, { name: string; qty: number }>()
+      for (const { productId, qty, name } of input.items) {
+        if (!productId || !Number.isSafeInteger(qty) || qty <= 0) throw new Error('Invalid order item.')
+        requested.set(productId, { name, qty: (requested.get(productId)?.qty ?? 0) + qty })
+      }
+      if (!requested.size) throw new Error('Your cart is empty.')
+      const { data, error: readError } = await supabase.from('products').select('id,stock_qty')
+        .eq('store_id', input.storeId).in('id', [...requested.keys()])
+      if (readError) throw new Error('Could not verify stock. Please try again.')
+      const stock = new Map((data ?? []).map(row => [row.id, row.stock_qty]))
+      const shortage = (name: string) => new Error(`Sorry, ${name} is out of stock or has insufficient quantity.`)
+      for (const [productId, item] of requested) {
+        if ((stock.get(productId) ?? 0) < item.qty) {
+          void refreshCatalog()
+          throw shortage(item.name)
+        }
+      }
+      // maintain_order_stock calls adjust_product_stock inside this transaction;
+      // it is the final guard if another checkout wins after the preflight read.
       const { error } = await supabase.from('orders').insert(toOrderRow(order))
-      if (error) throw new Error(error.message)
+      if (error) {
+        const unavailable = input.items.find(item => error.message === `Stock unavailable for product ${item.productId}`)
+        if (unavailable) { void refreshCatalog(); throw shortage(unavailable.name) }
+        throw new Error(error.message)
+      }
       setOrders(prev => prev.some(o => o.id === id) ? prev : [order, ...prev])
+      await refreshCatalog()
     },
-    []
+    [refreshCatalog]
   )
 
   const updateOrderStatus = useCallback(
@@ -147,8 +172,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         .neq('status', 'cancelled').select('id').maybeSingle()
       if (error) console.error('Failed to update order status', error)
       if (data) setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
+      if (data && status === 'cancelled') await refreshCatalog()
     },
-    []
+    [refreshCatalog]
   )
 
   return (

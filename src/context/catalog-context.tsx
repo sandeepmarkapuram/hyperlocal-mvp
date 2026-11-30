@@ -15,6 +15,8 @@ type MerchantInput = {
   deliveryTime: string; distance: string; minOrder: number; pin: string
 }
 type Catalog = {
+  refreshCatalog(): Promise<void>
+  updateStoreProfile(storeId: string, input: StoreProfile): Promise<void>
   onboardStore(input: MerchantInput): Promise<{ id: string; pin: string }>
   updateStorePin(storeId: string, newPin: string): Promise<void>
   stores: Store[]; products: Item[]; loading: boolean; isSeeded: boolean; readError: string
@@ -25,6 +27,7 @@ type Catalog = {
   addProduct(input: NewProduct): Promise<void>
 }
 const Context = createContext<Catalog | null>(null)
+export type StoreProfile = Pick<MerchantInput, 'name' | 'ownerName' | 'phone' | 'deliveryTime' | 'minOrder'> & { upiId: string }
 type StoreRow = Pick<Store, 'id' | 'name' | 'category' | 'rating' | 'deliveryTime' | 'distance'> & { minOrder: number }
 const storeColumns = 'id,name,category,rating,deliveryTime:delivery_time,distance,minOrder:min_order'
 const productColumns = 'id,storeId:store_id,name,price,unit,category,stock_qty,in_stock,image:image_url'
@@ -100,6 +103,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (error) throw new Error(error.message)
     setStores(prev => prev.map(store => store.id === storeId ? { ...store, pin: newPin } : store))
   }
+  async function updateStoreProfile(storeId: string, input: StoreProfile) {
+    const { name, ownerName, phone, upiId, deliveryTime, minOrder } = input
+    const result = await supabase.rpc('update_store_profile', { p_store_id: storeId, p_name: name,
+      p_owner_name: ownerName, p_phone: phone, p_upi_id: upiId, p_delivery_time: deliveryTime, p_min_order: minOrder })
+    // Only fall back when the function is absent, never on denied authorization.
+    const { error } = result.error?.code === 'PGRST202'
+      ? await supabase.from('stores').update({ name, owner_name: ownerName, phone, upi_id: upiId,
+        delivery_time: deliveryTime, min_order: minOrder }).eq('id', storeId).select('id').single()
+      : result
+    if (error) throw new Error(error.message)
+    ++version.current
+    setStores(prev => prev.map(store => store.id === storeId ? { ...store, name, deliveryTime, minOrder } : store))
+    await refresh()
+  }
   async function update(id: string, patch: { price: number } | { stockQty: number; inStock: boolean }) {
     setPending(prev => ({ ...prev, [id]: patch }))
     try {
@@ -138,7 +155,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     await refresh()
   }
   return <Context.Provider value={{ stores, products: products.map(p => pending[p.id] ? { ...p, ...pending[p.id] } : p), loading, isSeeded, readError,
-    onboardStore, updateStorePin, seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
+    refreshCatalog: refresh, updateStoreProfile, onboardStore, updateStorePin, seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
 }
 export function useCatalog() {
   const catalog = useContext(Context)

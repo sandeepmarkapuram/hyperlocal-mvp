@@ -7,6 +7,7 @@ import { useOrders } from '@/context/order-context'
 import { type OrderStatus, type Store } from '@/data/mockData'
 import { supabase } from '@/lib/supabase'
 import { Merchants } from '@/components/merchants'
+import { MerchantProfile } from '@/components/store-profile'
 import { Inventory } from '@/components/inventory'
 import { useCatalog } from '@/context/catalog-context'
 import { NavBar } from '@/components/nav-bar'
@@ -174,7 +175,7 @@ function MerchantContent({
   activeStoreId: string
   onSwitchStore: () => void
 }) {
-  const [tab, setTab] = useState<'Orders' | 'Inventory' | 'Merchants'>('Orders')
+  const [tab, setTab] = useState<'Orders' | 'Inventory' | 'Merchants' | 'Profile'>('Orders')
   const { stores } = useCatalog()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -238,10 +239,10 @@ function MerchantContent({
       </div>
 
       <nav aria-label="Merchant dashboard" className="mb-4 flex rounded-full bg-slate-200 p-1">
-        {(['Orders', 'Inventory', 'Merchants'] as const).filter(label => label !== 'Merchants' || activeStoreId === ADMIN_STORE_ID).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
+        {(['Orders', 'Inventory', 'Merchants', 'Profile'] as const).filter(label => label !== 'Merchants' || activeStoreId === ADMIN_STORE_ID).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
-      {tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
+      {tab === 'Profile' ? <MerchantProfile activeStoreId={activeStoreId} /> : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
