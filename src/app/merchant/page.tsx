@@ -247,7 +247,7 @@ function MerchantContent({
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
       {tab === 'Profile' ? (verifiedPin ? <MerchantProfile activeStoreId={activeStoreId} pin={verifiedPin} /> :
-        <button type="button" onClick={onSwitchStore}>Unlock with your PIN to edit this profile.</button>) : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants unlockedPin={verifiedPin} availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
+        <button type="button" onClick={onSwitchStore}>Unlock with your PIN to edit this profile.</button>) : tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants activeStoreId={activeStoreId} unlockedPin={verifiedPin} availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard

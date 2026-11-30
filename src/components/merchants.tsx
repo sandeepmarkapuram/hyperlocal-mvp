@@ -8,9 +8,11 @@ const categories = ['Kirana & Essentials', 'Bakery & Sweets', 'Fruits & Vegetabl
 const field = 'block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm'
 const action = 'rounded-lg bg-green-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50'
 type Credentials = { id: string; name: string; pin: string }
-type Details = { id: string; owner_name: string | null; phone: string | null; upi_id: string | null; pin: string | null }
+type DirectoryEntry = Omit<Store, 'deliveryTime' | 'ownerName' | 'phone' | 'upiId' | 'pin'> & {
+  delivery_time: string; owner_name: string | null; phone: string | null; upi_id: string | null; pin: string | null
+}
 
-function OnboardForm() {
+function OnboardForm({ onChanged }: { onChanged: () => void }) {
   const { onboardStore } = useCatalog()
   const notify = useMerchantNotification()
   const [pin, setPin] = useState('')
@@ -29,6 +31,7 @@ function OnboardForm() {
       if (!name || !text('ownerName') || !text('phone') || !text('deliveryTime')) throw new Error('Complete all required fields.')
       const credentials = await onboardStore({ name, category: text('category'), ownerName: text('ownerName'), phone: text('phone'),
         upiId: text('upiId'), deliveryTime: text('deliveryTime'), distance: text('distance'), minOrder: Number(text('minOrder')), pin })
+      onChanged()
       setResult({ name, ...credentials }); form.reset(); setPin('')
       notify({ type: 'success', message: `Saved: ${name} onboarded successfully.` })
     } catch (e) { notify({ type: 'error', message: e instanceof Error ? e.message : 'Could not onboard store.' }) }
@@ -64,7 +67,7 @@ function OnboardForm() {
   </section>
 }
 
-function DirectoryRow({ store, toggle, unlockedPin }: { store: Store; toggle: ReactNode; unlockedPin: string | null }) {
+function DirectoryRow({ store, toggle, unlockedPin, onChanged }: { store: Store; toggle: ReactNode; unlockedPin: string; onChanged: () => void }) {
   const { updateStorePin, removeStore } = useCatalog()
   const notify = useMerchantNotification()
   const [show, setShow] = useState(false)
@@ -76,16 +79,18 @@ function DirectoryRow({ store, toggle, unlockedPin }: { store: Store; toggle: Re
     event.preventDefault(); setBusy(true)
     try {
       await updateStorePin(store.id, next); setNext(''); setShow(false)
+      onChanged()
       notify({ type: 'success', message: `Saved: PIN updated for ${store.name}.` })
     }
     catch (e) { notify({ type: 'error', message: e instanceof Error ? e.message : 'Could not reset PIN.' }) }
     finally { setBusy(false) }
   }
   async function erase() {
-    if (!unlockedPin || erasing) return
+    if (erasing) return
     setErasing(true)
     try {
       await removeStore('admin', unlockedPin, store.id)
+      onChanged()
       setConfirming(false)
       notify({ type: 'erased', message: `Erased: ${store.name} has been removed.` })
     } catch (e) {
@@ -102,33 +107,56 @@ function DirectoryRow({ store, toggle, unlockedPin }: { store: Store; toggle: Re
       <span className="text-rose-700">Erase permanently?</span>
       <button type="button" disabled={busy || erasing} onClick={erase} className="rounded-lg bg-rose-600 px-2.5 py-1 text-white disabled:opacity-50">{erasing ? 'Erasing…' : 'Confirm Erase'}</button>
       <button type="button" disabled={erasing} onClick={() => setConfirming(false)} className="rounded-lg border border-slate-200 px-2.5 py-1 disabled:opacity-50">Cancel</button>
-    </div> : <button type="button" disabled={!unlockedPin || busy} onClick={() => setConfirming(true)}
+    </div> : <button type="button" disabled={busy} onClick={() => setConfirming(true)}
       aria-label={`Remove ${store.name}`} className="text-rose-600 border border-rose-200 hover:bg-rose-50 px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-50">Remove</button>}
   </article>
 }
 
-export function Merchants({ availability, unlockedPin }: { availability: (store: Store) => ReactNode; unlockedPin: string | null }) {
+function MerchantDirectory({ activeStoreId, unlockedPin, availability, revision, onChanged }: {
+  activeStoreId: string; unlockedPin: string; availability: (store: Store) => ReactNode; revision: number; onChanged: () => void
+}) {
   const { stores } = useCatalog()
-  const [details, setDetails] = useState<Details[]>([])
-  const [error, setError] = useState('')
+  const [directory, setDirectory] = useState<DirectoryEntry[] | 'unavailable' | null>(null)
   useEffect(() => {
     let current = true
     async function load() {
-      const { data, error } = await supabase.rpc('merchant_directory').returns<Details[]>()
-      if (!current) return
-      setDetails(Array.isArray(data) ? data : []); setError(error ? 'Directory unavailable. Sign in with a Pilot Admin account and check your connection.' : '')
+      try {
+        const { data, error } = await supabase.rpc('get_merchants_directory_with_pin', {
+          p_active_store_id: activeStoreId, p_pin: unlockedPin,
+        }).returns<DirectoryEntry[]>()
+        if (current) setDirectory(!error && Array.isArray(data) ? data : 'unavailable')
+      } catch {
+        if (current) setDirectory('unavailable')
+      }
     }
     void load()
     return () => { current = false }
-  }, [stores])
-  return <div className="space-y-4"><OnboardForm /><section className="rounded-2xl bg-white p-4 shadow-sm">
+  }, [activeStoreId, unlockedPin, revision])
+
+  if (directory === null) return <p role="status">Loading merchant directory…</p>
+  if (directory === 'unavailable') return <>
+    <p role="status" className="text-sm text-slate-600">Showing public catalog listings only. To load private details, check your connection and unlock Pilot Admin again.</p>
+    {stores.length > 0 ? <ul>{stores.map(store => <li key={store.id} className="border-t py-3 text-sm">
+      <strong>{store.name}</strong> · {store.category}
+    </li>)}</ul> : <p>No catalog listings available.</p>}
+  </>
+  if (directory.length === 0) return <p>No onboarded merchants found.</p>
+  return directory.map(({ delivery_time, owner_name, phone, upi_id, pin, ...row }) => {
+    const store: Store = { ...row, deliveryTime: delivery_time, ownerName: owner_name ?? undefined,
+      phone: phone ?? undefined, upiId: upi_id ?? undefined, pin: pin ?? undefined }
+    return <DirectoryRow key={store.id} store={store} toggle={availability(store)} unlockedPin={unlockedPin} onChanged={onChanged} />
+  })
+}
+
+export function Merchants({ activeStoreId, availability, unlockedPin }: {
+  activeStoreId: string; availability: (store: Store) => ReactNode; unlockedPin: string | null
+}) {
+  const [revision, setRevision] = useState(0)
+  const onChanged = () => setRevision(value => value + 1)
+  return <div className="space-y-4"><OnboardForm onChanged={onChanged} /><section className="rounded-2xl bg-white p-4 shadow-sm">
     <h2 className="mb-2 font-bold">Onboarded Merchants Directory</h2>
-    {!unlockedPin && !error && <p className="text-sm text-slate-600">Use Switch Store to unlock Pilot Admin with your PIN before removing a merchant.</p>}
-    {error ? <p role="alert">{error}</p> : stores.map(store => {
-      const row = details.find(s => s.id === store.id)
-      if (!row) return null
-      return <DirectoryRow key={store.id} store={{ ...store, ownerName: row.owner_name ?? undefined, phone: row.phone ?? undefined,
-        upiId: row.upi_id ?? undefined, pin: store.pin ?? row.pin ?? undefined }} toggle={availability(store)} unlockedPin={unlockedPin} />
-    })}
+    {activeStoreId === 'admin' && unlockedPin ?
+      <MerchantDirectory activeStoreId={activeStoreId} unlockedPin={unlockedPin} availability={availability} revision={revision} onChanged={onChanged} /> :
+      <p className="text-sm text-slate-600">Use Switch Store to unlock Pilot Admin with your PIN and view the directory.</p>}
   </section></div>
 }
