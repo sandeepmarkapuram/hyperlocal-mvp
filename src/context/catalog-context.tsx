@@ -13,7 +13,9 @@ type Catalog = {
   addProduct(input: NewProduct): Promise<void>
 }
 const Context = createContext<Catalog | null>(null)
-const productColumns = 'id,storeId:store_id,name,price,unit,category,image,inStock:in_stock'
+type StoreRow = Pick<Store, 'id' | 'name' | 'category' | 'rating' | 'deliveryTime' | 'distance'> & { minOrder: number }
+const storeColumns = 'id,name,category,rating,deliveryTime:delivery_time,distance,minOrder:min_order'
+const productColumns = 'id,storeId:store_id,name,price,unit,category,inStock:in_stock,image:image_url'
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [stores, setStores] = useState(STORES)
@@ -26,19 +28,22 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const request = ++version.current
     const [s, p] = await Promise.all([
-      supabase.from('stores').select('id,name,category,distance,deliveryTime:delivery_time,rating,address,image,tags').order('id').returns<Store[]>(),
+      supabase.from('stores').select(storeColumns).order('id').returns<StoreRow[]>(),
       supabase.from('products').select(productColumns).order('id').returns<Item[]>(),
     ])
     if (request !== version.current) return
     setLoading(false)
     if (s.error || p.error) {
-      setReadError('Could not load the database catalog. Check the connection and catalog migration.')
+      setReadError([s.error && `Stores: ${s.error.message}`, p.error && `Products: ${p.error.message}`].filter(Boolean).join('; '))
       return
     }
     setReadError('')
-    const seeded = s.data.length > 0
+    const seeded = s.data.length > 0 && p.data.length > 0
     setSeeded(seeded)
-    setStores(seeded ? s.data : STORES)
+    setStores(seeded ? s.data.map(row => {
+      const demo = STORES.find(store => store.id === row.id)
+      return { ...row, address: demo?.address ?? '', image: demo?.image ?? '🏪', tags: demo?.tags ?? [] }
+    }) : STORES)
     setProducts(seeded ? p.data : ITEMS)
   }, [])
   useEffect(() => {
@@ -52,18 +57,21 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   async function seedCatalogFromMock() {
-    const { error } = await supabase.rpc('seed_catalog', {
-      seed_stores: STORES.map(({ deliveryTime, ...s }) => ({ ...s, delivery_time: deliveryTime })),
-      seed_products: ITEMS.map(({ storeId, inStock, ...p }) => ({ ...p, store_id: storeId, in_stock: inStock ?? true })),
-    })
-    if (error) throw new Error(error.message)
+    // Seed parents first. Retrying after a partial sync must not overwrite edits.
+    const options = { onConflict: 'id', ignoreDuplicates: true }
+    const s = await supabase.from('stores').upsert(STORES.map(({ id, name, category, rating, deliveryTime, distance }) =>
+      ({ id, name, category, rating, delivery_time: deliveryTime, distance, min_order: 0 })), options)
+    if (s.error) throw new Error(`Sync stores: ${s.error.message}`)
+    const p = await supabase.from('products').upsert(ITEMS.map(({ id, storeId, name, price, unit, category, inStock, image }) =>
+      ({ id, store_id: storeId, name, price, unit, category, in_stock: inStock, image_url: image })), options)
+    if (p.error) throw new Error(`Sync products: ${p.error.message}`)
     await refresh()
   }
   async function update(id: string, patch: { price: number } | { inStock: boolean }) {
     setPending(prev => ({ ...prev, [id]: patch }))
     try {
       const fields = 'inStock' in patch ? { in_stock: patch.inStock } : patch
-      const { error } = await supabase.from('products').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select('id').single()
+      const { error } = await supabase.from('products').update(fields).eq('id', id).select('id').single()
       if (error) throw new Error(error.message)
       ++version.current
       setProducts(prev => prev.map(p => p.id === id ? { ...p, ...patch } : p))
@@ -73,7 +81,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     }
   }
   async function addProduct({ storeId, ...input }: NewProduct) {
-    const { error } = await supabase.from('products').insert({ ...input, id: 'prod-' + Date.now(), store_id: storeId, in_stock: true })
+    const { error } = await supabase.from('products').insert({ ...input, id: 'prod-' + Date.now(), store_id: storeId, in_stock: true, image_url: '📦' })
     if (error) throw new Error(error.message)
     await refresh()
   }

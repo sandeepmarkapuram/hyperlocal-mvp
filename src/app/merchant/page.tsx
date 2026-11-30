@@ -150,6 +150,35 @@ function AvailabilityToggle({ store, compact = false }: { store: Store; compact?
   </div>
 }
 
+function MerchantInventory({ activeStoreId }: { activeStoreId: string }) {
+  const { loading, isSeeded, readError, seedCatalogFromMock, products } = useCatalog()
+  const [syncing, setSyncing] = useState(false)
+  const [syncError, setSyncError] = useState('')
+
+  if (isSeeded) return <Inventory activeStoreId={activeStoreId} />
+
+  async function sync() {
+    setSyncing(true)
+    setSyncError('')
+    try { await seedCatalogFromMock() }
+    catch (e) { setSyncError(e instanceof Error ? e.message : 'Could not sync the catalog.') }
+    finally { setSyncing(false) }
+  }
+
+  return <section className="space-y-3">
+    <h1 className="text-xl font-bold">Inventory</h1>
+    <p>{loading ? 'Loading catalog…' : 'Sync the demo catalog to start editing inventory.'}</p>
+    <button type="button" disabled={loading || syncing || !!readError} onClick={sync}
+      className="rounded-lg bg-green-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+      {syncing ? 'Syncing…' : 'Sync Initial Catalog to Database'}
+    </button>
+    {readError && <p role="alert">{readError}</p>}
+    {syncError && <p role="alert">{syncError}</p>}
+    <ul>{products.filter(p => activeStoreId === ADMIN_STORE_ID || p.storeId === activeStoreId)
+      .map(p => <li key={p.id}>{p.image} {p.name} · ₹{p.price} / {p.unit}</li>)}</ul>
+  </section>
+}
+
 function MerchantContent({
   activeStoreId,
   onSwitchStore,
@@ -223,7 +252,7 @@ function MerchantContent({
         {(['Orders', 'Inventory'] as const).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
-      {tab === 'Inventory' ? <Inventory activeStoreId={activeStoreId} /> : <>
+      {tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
