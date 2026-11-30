@@ -3,7 +3,11 @@ export type StoreCategory = 'Kirana' | 'Bakery' | 'Fresh Produce';
 export interface Store {
   id: string;
   name: string;
-  category: StoreCategory;
+  category: string;
+  ownerName?: string;
+  phone?: string;
+  upiId?: string;
+  pin?: string;
   distance: string;
   deliveryTime: string;
   rating: number;

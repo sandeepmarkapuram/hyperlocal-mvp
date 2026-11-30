@@ -10,7 +10,13 @@ function normalizeQty(qty: number) {
   if (!Number.isFinite(qty)) throw new Error('Enter a valid stock quantity.')
   return Math.max(0, Math.floor(qty))
 }
+type MerchantInput = {
+  name: string; category: string; ownerName: string; phone: string; upiId?: string
+  deliveryTime: string; distance: string; minOrder: number; pin: string
+}
 type Catalog = {
+  onboardStore(input: MerchantInput): Promise<{ id: string; pin: string }>
+  updateStorePin(storeId: string, newPin: string): Promise<void>
   stores: Store[]; products: Item[]; loading: boolean; isSeeded: boolean; readError: string
   seedCatalogFromMock(): Promise<void>
   updateProductStockQty(id: string, newQty: number): Promise<void>
@@ -46,7 +52,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     setReadError('')
     const seeded = s.data.length > 0 && p.data.length > 0
     setSeeded(seeded)
-    setStores(seeded ? s.data.map(row => {
+    setStores(s.data.length ? s.data.map(row => {
       const demo = STORES.find(store => store.id === row.id)
       return { ...row, address: demo?.address ?? '', image: demo?.image ?? '🏪', tags: demo?.tags ?? [] }
     }) : STORES)
@@ -68,13 +74,31 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   async function seedCatalogFromMock() {
     // Seed parents first. Retrying after a partial sync must not overwrite edits.
     const options = { onConflict: 'id', ignoreDuplicates: true }
-    const s = await supabase.from('stores').upsert(STORES.map(({ id, name, category, rating, deliveryTime, distance }) =>
-      ({ id, name, category, rating, delivery_time: deliveryTime, distance, min_order: 0 })), options)
+    const s = await supabase.from('stores').upsert(STORES.map(({ id, name, category, rating, deliveryTime, distance, address, image, tags }, idx) =>
+      ({ id, name, category, rating, delivery_time: deliveryTime, distance, address, image, tags, min_order: 0, pin: String(idx + 1).repeat(4) })), options)
     if (s.error) throw new Error(`Sync stores: ${s.error.message}`)
     const p = await supabase.from('products').upsert(ITEMS.map(({ id, storeId, name, price, unit, category, image }) =>
       ({ id, store_id: storeId, name, price, unit, category, stock_qty: 20, in_stock: true, image_url: image })), options)
     if (p.error) throw new Error(`Sync products: ${p.error.message}`)
     await refresh()
+  }
+  async function onboardStore(input: MerchantInput) {
+    if (!/^\d{4}$/.test(input.pin)) throw new Error('Enter a 4-digit PIN.')
+    const id = 'store-' + Date.now()
+    const { error } = await supabase.rpc('onboard_store', {
+      p_id: id, p_name: input.name, p_category: input.category, p_owner_name: input.ownerName,
+      p_phone: input.phone, p_upi_id: input.upiId || null, p_delivery_time: input.deliveryTime,
+      p_distance: input.distance, p_min_order: input.minOrder, p_pin: input.pin,
+    })
+    if (error) throw new Error(error.message)
+    await refresh()
+    return { id, pin: input.pin }
+  }
+  async function updateStorePin(storeId: string, newPin: string) {
+    if (!/^\d{4}$/.test(newPin)) throw new Error('Enter a 4-digit PIN.')
+    const { error } = await supabase.from('stores').update({ pin: newPin }).eq('id', storeId).select('id').single()
+    if (error) throw new Error(error.message)
+    setStores(prev => prev.map(store => store.id === storeId ? { ...store, pin: newPin } : store))
   }
   async function update(id: string, patch: { price: number } | { stockQty: number; inStock: boolean }) {
     setPending(prev => ({ ...prev, [id]: patch }))
@@ -114,7 +138,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     await refresh()
   }
   return <Context.Provider value={{ stores, products: products.map(p => pending[p.id] ? { ...p, ...pending[p.id] } : p), loading, isSeeded, readError,
-    seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
+    onboardStore, updateStorePin, seedCatalogFromMock, addProduct, updateProductPrice: (id, price) => update(id, { price }), updateProductStockQty, adjustProductStock }}>{children}</Context.Provider>
 }
 export function useCatalog() {
   const catalog = useContext(Context)

@@ -4,7 +4,9 @@ import { Suspense, useCallback, useEffect, useState, type ChangeEvent } from "re
 import { useRouter } from 'next/navigation'
 import { useSearchParams } from 'next/navigation'
 import { useOrders } from '@/context/order-context'
-import { OrderStatus, STORES, Store } from '@/data/mockData'
+import { type OrderStatus, type Store } from '@/data/mockData'
+import { supabase } from '@/lib/supabase'
+import { Merchants } from '@/components/merchants'
 import { Inventory } from '@/components/inventory'
 import { useCatalog } from '@/context/catalog-context'
 import { NavBar } from '@/components/nav-bar'
@@ -13,17 +15,6 @@ import { useStoreStatus } from '@/context/store-status-context'
 const STORAGE_KEY = 'hyperlocal_merchant_store_id'
 const ADMIN_STORE_ID = 'admin'
 const ADMIN_STORE_NAME = 'All Stores (Pilot Admin)'
-
-// Deterministic 4-digit demo PIN per store based on its index:
-// "1111", "2222", "3333" plus the pilot admin option ("9999").
-const storePinOptions: { id: string; name: string; pin: string }[] = [
-  ...STORES.map((store, idx) => ({
-    id: store.id,
-    name: store.name,
-    pin: String(idx + 1).repeat(4),
-  })),
-  { id: ADMIN_STORE_ID, name: ADMIN_STORE_NAME, pin: '9999' },
-]
 
 // Mirrors the customer-facing order stepper in src/app/orders/page.tsx.
 const STATUS_STEPS: { key: OrderStatus; label: string }[] = [
@@ -34,29 +25,29 @@ const STATUS_STEPS: { key: OrderStatus; label: string }[] = [
   { key: 'delivered', label: 'Delivered' },
 ]
 
-function PinGate({ onUnlock }: { onUnlock: (storeId: string) => void }) {
+function PinGate({ onUnlock, lastVerified }: { onUnlock: (storeId: string, pin: string) => void; lastVerified: { id: string; pin: string } | null }) {
   const [selectedStoreId, setSelectedStoreId] = useState<string>('')
   const [pin, setPin] = useState<string>('')
   const [error, setError] = useState<string>('')
 
-  const selectedOption = storePinOptions.find((o) => o.id === selectedStoreId)
-
-  const handleUnlock = () => {
+  const { stores } = useCatalog()
+  const [checking, setChecking] = useState(false)
+  const handleUnlock = async () => {
     if (!selectedStoreId) {
       setError('Please select a store before unlocking.')
       return
     }
-    const expectedPin = selectedOption?.pin
-    if (!expectedPin) {
-      setError('Invalid store selection.')
-      return
-    }
-    if (pin === expectedPin) {
-      setError('')
-      onUnlock(selectedStoreId)
-    } else {
-      setError('Invalid PIN. Demo PINs: 1111, 2222, 3333 · Admin: 9999')
-    }
+    if (!/^\d{4}$/.test(pin)) return setError('Enter a 4-digit PIN.')
+    setChecking(true)
+    try {
+      const { data, error, status } = await supabase.rpc('verify_merchant_pin', { p_store_id: selectedStoreId, p_pin: pin })
+      const offline = !!error && status === 0 && !navigator.onLine
+      if (error && !offline) return setError('Could not verify the PIN. Please try again.')
+      const cached = selectedStoreId === ADMIN_STORE_ID ? '9999' : stores.find(s => s.id === selectedStoreId)?.pin ?? (lastVerified?.id === selectedStoreId ? lastVerified.pin : undefined)
+      if (offline ? pin === cached : data === true) onUnlock(selectedStoreId, pin)
+      else setError(offline && !cached ? 'Connect to verify this store’s PIN.' : 'Invalid PIN.')
+    } catch { setError('Could not verify the PIN. Please try again.') }
+    finally { setChecking(false) }
   }
 
   const handlePinChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -80,14 +71,14 @@ function PinGate({ onUnlock }: { onUnlock: (storeId: string) => void }) {
         <div className="space-y-2">
           <label className="block text-sm font-medium text-slate-700">Store</label>
           <select
-            value={selectedStoreId}
+            disabled={checking} value={selectedStoreId}
             onChange={(e) => setSelectedStoreId(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
           >
             <option value="" disabled>
               Select a store
             </option>
-            {storePinOptions.map((option) => (
+            {[...stores, { id: ADMIN_STORE_ID, name: ADMIN_STORE_NAME }].map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name}
               </option>
@@ -101,20 +92,17 @@ function PinGate({ onUnlock }: { onUnlock: (storeId: string) => void }) {
             type="password"
             inputMode="numeric"
             maxLength={4}
-            value={pin}
+            disabled={checking} value={pin}
             onChange={handlePinChange}
             className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
           />
-          <p className="text-xs text-slate-400">
-            Demo PINs: 1111, 2222, 3333 · Admin: 9999
-          </p>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <button
           type="button"
-          onClick={handleUnlock}
+          disabled={checking} onClick={handleUnlock}
           className="bg-[#0C831F] hover:bg-[#096b19] text-white font-semibold w-full py-2.5 rounded-xl"
         >
           Unlock Store Dashboard
@@ -186,7 +174,7 @@ function MerchantContent({
   activeStoreId: string
   onSwitchStore: () => void
 }) {
-  const [tab, setTab] = useState<'Orders' | 'Inventory'>('Orders')
+  const [tab, setTab] = useState<'Orders' | 'Inventory' | 'Merchants'>('Orders')
   const { stores } = useCatalog()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -250,10 +238,10 @@ function MerchantContent({
       </div>
 
       <nav aria-label="Merchant dashboard" className="mb-4 flex rounded-full bg-slate-200 p-1">
-        {(['Orders', 'Inventory'] as const).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
+        {(['Orders', 'Inventory', 'Merchants'] as const).filter(label => label !== 'Merchants' || activeStoreId === ADMIN_STORE_ID).map(label => <button key={label} aria-pressed={label === tab} onClick={() => setTab(label)}
           className={`flex-1 rounded-full py-2 text-sm font-semibold ${label === tab ? 'bg-white text-green-800 shadow-sm' : 'text-slate-600'}`}>{label}</button>)}
       </nav>
-      {tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
+      {tab === 'Merchants' && activeStoreId === ADMIN_STORE_ID ? <Merchants availability={store => <AvailabilityToggle store={store} />} /> : tab === 'Inventory' ? <MerchantInventory activeStoreId={activeStoreId} /> : <>
       <header className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-900 mb-1">
           Merchant Dashboard
@@ -419,12 +407,14 @@ function MerchantContent({
 
 export default function MerchantPage() {
   const [activeStoreId, setActiveStoreId] = useState<string | null>(null)
+  const [lastVerified, setLastVerified] = useState<{ id: string; pin: string } | null>(null)
 
   useEffect(() => {
     setActiveStoreId(sessionStorage.getItem(STORAGE_KEY))
   }, [])
 
-  const handleUnlock = useCallback((storeId: string) => {
+  const handleUnlock = useCallback((storeId: string, pin: string) => {
+    setLastVerified({ id: storeId, pin })
     sessionStorage.setItem(STORAGE_KEY, storeId)
     setActiveStoreId(storeId)
   }, [])
@@ -437,7 +427,7 @@ export default function MerchantPage() {
   return (
     <Suspense fallback={<div className="p-8 text-center text-slate-500">Loading merchant dashboard...</div>}>
       {activeStoreId === null ? (
-        <PinGate onUnlock={handleUnlock} />
+        <PinGate onUnlock={handleUnlock} lastVerified={lastVerified} />
       ) : (
         <MerchantContent activeStoreId={activeStoreId} onSwitchStore={handleSwitchStore} />
       )}
